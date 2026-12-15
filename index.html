@@ -3,9 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <!-- Здесь видны фото класса, поэтому просим поисковики не показывать эту страницу -->
-  <meta name="robots" content="noindex">
-  <title>Porto — Class Trip</title>
+  <!-- Имя и описание для Google: по ним сайт находят по запросу «Esco PortoTrip».
+       Фото класса поисковики не видят: см. home-album.js, а album.html от них закрыт. -->
+  <title>Esco PortoTrip — class trip to Porto</title>
+  <meta name="description" content="Esco PortoTrip is a student project about a two-day class trip to Porto, Portugal: the map, a short history, the monuments and our photo album.">
+  <meta property="og:site_name" content="Esco PortoTrip">
   
   <!-- Leaflet — бесплатная библиотека для карт (нужен интернет) -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
@@ -175,7 +177,7 @@
   </main>
 
   <footer>
-    <p>Made by me for class</p>
+    <p>Esco PortoTrip · Made by me for class</p>
     <p><a href="privacy.html">Privacy</a></p>
     <details class="credits">
       <summary>Photo credits</summary>

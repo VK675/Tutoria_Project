@@ -44,8 +44,10 @@ async function loadPreview() {
 
 // Фото тяжёлые, а бесплатный трафик Firestore ограничен: грузим только тем,
 // кто докрутил почти до этого блока, а не всем, кто открыл страницу.
+// scrollY > 0 значит, что страницу прокрутил человек. Робот Google смотрит её одним
+// длинным экраном и не прокручивает, поэтому фото, имена и комментарии класса не получит.
 const observer = new IntersectionObserver(function (entries) {
-  if (entries[0].isIntersecting) {
+  if (entries[0].isIntersecting && window.scrollY > 0) {
     observer.disconnect();
     loadPreview();
   }

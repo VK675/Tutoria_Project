@@ -85,6 +85,7 @@ The site talks to my Firebase project. To run it on your own, create a Firebase 
 - **Photos live in the database.** Firebase Storage needs a paid plan, so the browser shrinks each photo and stores it as text in a Firestore document, under 1 MB. The feed loads small previews from `photos`, and the full photo from `photoFull` only when someone opens it.
 - **What the admin sees is what gets published.** On approval the admin's browser redraws the photo on a canvas and makes the preview from it. That removes EXIF data such as the GPS location, even if a photo was sent to the database past the site.
 - **Only known addresses.** `vercel.json` sends a Content-Security-Policy that lists every outside address the site may load from. A new library or service has to be added there, or the browser will block it.
+- **Found as "Esco PortoTrip", without the class photos.** The home page can appear in Google. The photos, names and comments on it load only after someone scrolls, which search robots do not do, and the album page is hidden with `noindex`.
 - **Text from people stays text.** Names and comments are written to the page with `textContent`, never `innerHTML`, so a comment cannot run a script.
 - **Privacy.** No analytics and no Google Fonts. A privacy page explains what is stored and promises to delete accounts and photos when the class project ends.
 - **Photos.** Credits for the city photos are at the bottom of the home page.
