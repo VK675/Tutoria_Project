@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Карта сайта для Google. Здесь только главная: альбом от поиска закрыт -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://tutoriaproject.vercel.app/</loc>
+  </url>
+</urlset>
