@@ -70,20 +70,49 @@
       </form>
 
       <form id="upload-form" class="upload" hidden>
-        <div class="upload-text">
-          <h2>Add a photo</h2>
-          <p>After approval everyone can see it, so only add people who agreed.</p>
+        <div class="upload-head">
+          <div class="upload-text">
+            <h2>Add photos</h2>
+            <p>After approval everyone can see them, so only add people who agreed.</p>
+          </div>
+          <!-- Сам input некрасивый, поэтому он спрятан внутри подписи, похожей на кнопку.
+               capture сразу открывает камеру, но работает только на телефоне:
+               на компьютере первую кнопку прячет album.css. -->
+          <div class="upload-pick">
+            <label class="btn btn-quiet upload-camera">
+              Take a photo
+              <input id="camera-input" type="file" accept="image/*" capture="environment">
+            </label>
+            <label class="btn btn-quiet">
+              Choose photos
+              <input id="photo-input" type="file" accept="image/*" multiple>
+            </label>
+          </div>
         </div>
-        <input id="photo-input" type="file" accept="image/*" required>
-        <button class="btn" type="submit">Upload photo</button>
-        <p id="upload-status" class="upload-status" role="status"></p>
+        <ul id="upload-list" class="upload-list"></ul>
+        <div class="upload-foot">
+          <button id="upload-send" class="btn" type="submit" hidden>Upload</button>
+          <progress id="upload-progress" aria-label="Upload progress" hidden></progress>
+          <p id="upload-status" class="upload-status" role="status"></p>
+        </div>
       </form>
+
+      <!-- Фото участника, которые ещё не одобрены: видит только он сам -->
+      <div id="mine" class="mine" hidden>
+        <div class="mine-head">
+          <p id="mine-text" role="status"></p>
+          <button id="mine-show" class="btn btn-quiet" type="button">Show</button>
+        </div>
+        <div id="mine-list" class="gallery"></div>
+      </div>
 
       <!-- Модерация: видна только админу -->
       <div id="admin-section" class="admin" hidden>
         <h2>Waiting for approval</h2>
         <p id="admin-status" class="admin-status" role="status"></p>
         <div id="pending-list" class="gallery"></div>
+        <!-- Под списком, а не над ним: чтобы нажать, нужно сначала пролистать все фото -->
+        <button id="approve-all" class="btn btn-quiet approve-all" type="button" hidden>Approve all</button>
       </div>
 
       <div class="gallery-block">

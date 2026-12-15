@@ -1,0 +1,5 @@
+# Это не часть сайта: правила, проверки и картинки для README
+firestore.rules
+tests
+docs
+README.md

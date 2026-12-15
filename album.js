@@ -1,16 +1,16 @@
 import { auth, db } from "./firebase.js";
-import { compressImage } from "./image.js";
-import { showProfile } from "./profile.js";
+import { closePhoto } from "./full.js";
+import { showMine } from "./mine.js";
 import { createPost } from "./post.js";
+import { showProfile } from "./profile.js";
+import { isUploading, showUpload } from "./upload.js";
 import {
-  addDoc,
   collection,
   doc,
   getDoc,
   getDocs,
   limit,
   query,
-  serverTimestamp,
   startAfter,
   where,
 } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js";
@@ -30,12 +30,10 @@ const signInLink = document.getElementById("sign-in");
 const signOutButton = document.getElementById("sign-out");
 const userLine = document.getElementById("album-user");
 const guestHint = document.getElementById("guest-hint");
-const uploadForm = document.getElementById("upload-form");
-const photoInput = document.getElementById("photo-input");
-const uploadStatus = document.getElementById("upload-status");
 
 const PAGE_SIZE = 12; // сколько фото грузим за раз: экономим лимит трафика Firestore
 let lastPhoto = null; // последнее загруженное фото: следующая порция начнётся после него
+let galleryVersion = 0; // лента началась заново — ответы для старой ленты не нужны
 
 // Кто смотрит страницу: uid и роль guest, member или admin
 let viewer = { uid: null, role: "guest" };
@@ -44,10 +42,19 @@ onAuthStateChanged(auth, async function (user) {
   const uid = user?.uid ?? null;
   viewer = { uid: uid, role: "guest" };
 
+  // Сразу убираем всё личное, не дожидаясь ответа базы: на общем компьютере
+  // следующий человек не должен увидеть фото и профиль предыдущего
+  closePhoto();
+  showProfile(null);
+  showMine(null);
+  showUpload(null);
+  resetGallery();
+  const version = galleryVersion;
+
   const role = await getRole(user);
 
-  // Пока ждали ответ, пользователь мог смениться: тогда этот ответ устарел
-  if (viewer.uid !== uid) return;
+  // Пока ждали ответ, человек мог выйти и войти снова: тогда этот ответ устарел
+  if (version !== galleryVersion) return;
   viewer.role = role;
 
   if (user !== null) {
@@ -59,12 +66,13 @@ onAuthStateChanged(auth, async function (user) {
   guestHint.hidden = user !== null;
   signOutButton.hidden = user === null;
   userLine.hidden = user === null;
-  uploadForm.hidden = user === null;
-  uploadStatus.textContent = ""; // сообщение прошлого пользователя здесь ни к чему
   showProfile(user);
+  showMine(user);
+  showUpload(user, function () {
+    showMine(user); // отправленные фото сразу видны в списке «ждут одобрения»
+  });
 
   showPage();
-  resetGallery();
   loadGallery();
 });
 
@@ -100,45 +108,25 @@ form.addEventListener("submit", async function (event) {
   try {
     await signInWithEmailAndPassword(auth, email, password);
   } catch (error) {
-    errorText.textContent = "Wrong email or password";
+    errorText.textContent = explainSignIn(error.code);
     console.log(error.code);
   }
 });
 
+// Есть ли такой email, не говорим: это подсказка тому, кто подбирает чужой пароль
+function explainSignIn(code) {
+  if (code === "auth/network-request-failed") return "No connection, please try again";
+  if (code === "auth/too-many-requests") return "Too many attempts, please wait a few minutes";
+  return "Wrong email or password";
+}
+
 signOutButton.addEventListener("click", function () {
+  if (isUploading() && !confirm("Your photos are still uploading. Sign out anyway?")) return;
   signOut(auth);
 });
 
-uploadForm.addEventListener("submit", async function (event) {
-  event.preventDefault();
-
-  const file = photoInput.files[0];
-  uploadStatus.textContent = "Uploading...";
-
-  try {
-    const photo = await compressImage(file);
-
-    if (photo.length > 1000000) {
-      uploadStatus.textContent = "This photo is too large, try another one";
-      return;
-    }
-
-    await addDoc(collection(db, "photos"), {
-      image: photo,
-      userId: auth.currentUser.uid,
-      status: "pending",
-      createdAt: serverTimestamp(),
-    });
-
-    uploadStatus.textContent = "Uploaded! It will appear after approval.";
-    uploadForm.reset();
-  } catch (error) {
-    uploadStatus.textContent = "Upload failed, please try again";
-    console.log(error.code, error.message);
-  }
-});
-
 function resetGallery() {
+  galleryVersion += 1;
   gallery.replaceChildren();
   lastPhoto = null;
   loadMoreButton.hidden = true;
@@ -147,6 +135,7 @@ function resetGallery() {
 }
 
 async function loadGallery() {
+  const version = galleryVersion;
   loadMoreButton.disabled = true;
 
   try {
@@ -156,6 +145,7 @@ async function loadGallery() {
     }
 
     const snapshot = await getDocs(query(collection(db, "photos"), ...filters));
+    if (version !== galleryVersion) return;
 
     snapshot.forEach(function (photoDoc) {
       gallery.append(createPost(photoDoc, viewer, showEmptyNote));
@@ -169,6 +159,7 @@ async function loadGallery() {
     loadMoreButton.hidden = snapshot.size < PAGE_SIZE;
     showEmptyNote();
   } catch (error) {
+    if (version !== galleryVersion) return;
     galleryEmpty.textContent = "Could not load photos, please refresh the page";
     galleryEmpty.hidden = false;
     console.log(error.code, error.message);

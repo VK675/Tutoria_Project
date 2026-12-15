@@ -256,15 +256,20 @@
 
 /* ---------- Загрузка ---------- */
 
-.upload {
-  display: grid;
-  grid-template-columns: 1fr minmax(0, 1.2fr) auto;
-  align-items: center;
-  gap: 1.25rem;
+.upload,
+.mine {
   padding: 1.75rem 2rem;
-  margin-bottom: 3.5rem;
+  margin-bottom: 1.5rem;
   background: var(--white);
   border-radius: var(--radius);
+}
+
+.upload-head,
+.mine-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1.25rem;
 }
 
 .upload h2 {
@@ -277,16 +282,116 @@
   color: var(--muted);
 }
 
-.upload input[type="file"] {
-  min-width: 0;
+.upload-pick {
+  flex: none;
+  display: flex;
+  gap: 8px;
+}
+
+/* Поле выбора файла невидимо, но остаётся на месте: до него можно дойти клавишей Tab,
+   а display: none убрал бы его и для клавиатуры */
+.upload-pick .btn {
+  position: relative;
+}
+
+.upload-pick input {
+  position: absolute;
+  inset: 0;
   width: 100%;
-  font: inherit;
-  font-size: 0.9rem;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.upload-pick input::file-selector-button {
+  cursor: pointer;
+}
+
+.upload-pick .btn:focus-within {
+  outline: 3px solid rgba(0, 113, 227, 0.45);
+  outline-offset: 2px;
+}
+
+/* «Снять фото» нужно только там, где есть палец вместо мыши */
+@media (hover: hover) and (pointer: fine) {
+  .upload-camera {
+    display: none;
+  }
+}
+
+/* Плитки выбранных фото */
+.upload-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 14px;
+  margin-top: 1.5rem;
+  list-style: none;
+}
+
+.upload-list:empty {
+  display: none;
+}
+
+.upload-item {
+  position: relative;
+}
+
+.upload-label {
+  margin-top: 0.35rem;
+  font-size: 0.8rem;
+  line-height: 1.35;
   color: var(--muted);
 }
 
+.upload-item[data-state="sent"] .upload-label {
+  color: #1d7a33;
+}
+
+.upload-item:is([data-state="failed"], [data-state="broken"]) .upload-label {
+  color: #d70015;
+}
+
+.upload-item[data-state="sending"] .photo {
+  opacity: 0.6;
+}
+
+/* Крестик 32px, чтобы легко попасть пальцем */
+.upload-remove {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 32px;
+  height: 32px;
+  font: inherit;
+  font-size: 1.2rem;
+  line-height: 1;
+  color: var(--white);
+  background: rgba(0, 0, 0, 0.6);
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.upload-foot {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+/* Подвал появляется вместе с содержимым: пустой не занимает места */
+.upload-foot > :not([hidden]):not(:empty) {
+  margin-top: 1.25rem;
+}
+
+.upload-foot progress {
+  width: 140px;
+  accent-color: var(--accent);
+}
+
+#mine-list:not(:empty) {
+  margin-top: 1.25rem;
+}
+
 /* Встроенную кнопку «Browse» оформляем как нашу тихую кнопку */
-.upload input[type="file"]::file-selector-button,
 .profile input[type="file"]::file-selector-button {
   font: inherit;
   font-weight: 500;
@@ -300,7 +405,6 @@
 }
 
 .upload-status {
-  grid-column: 1 / -1;
   font-size: 0.9rem;
   color: var(--muted);
 }
@@ -308,7 +412,7 @@
 /* ---------- Галерея ---------- */
 
 .gallery-block h2 {
-  margin-bottom: 1.25rem;
+  margin: 3.5rem 0 1.25rem;
   font-size: 1.75rem;
 }
 
@@ -356,16 +460,57 @@
   transform: scale(1.04);
 }
 
-.photo-badge {
+/* Кадр целиком, без обрезки: так его видит админ и автор до одобрения */
+.photo-whole img {
+  object-fit: contain;
+}
+
+.photo-whole:hover img {
+  transform: none;
+}
+
+/* Фото в ленте — кнопка: по нажатию открывается полный кадр */
+.photo-open {
+  display: block;
+  width: 100%;
+  border: none;
+  cursor: zoom-in;
+}
+
+/* ---------- Фото на весь экран ---------- */
+
+.lightbox {
+  width: 100vw;
+  height: 100vh;
+  max-width: none;
+  max-height: none;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.92);
+  border: none;
+  cursor: zoom-out;
+}
+
+.lightbox[open] {
+  display: grid;
+  place-items: center;
+}
+
+.lightbox img {
+  max-width: 100%;
+  max-height: calc(100vh - 32px);
+  object-fit: contain;
+}
+
+.lightbox-close {
   position: absolute;
-  top: 10px;
-  left: 10px;
-  padding: 0.2rem 0.65rem;
-  font-size: 0.75rem;
-  font-weight: 500;
+  top: 16px;
+  right: 16px;
   color: var(--white);
-  background: rgba(0, 0, 0, 0.6);
-  border-radius: 980px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.lightbox-close:hover {
+  background: rgba(255, 255, 255, 0.28);
 }
 
 .gallery-empty {
@@ -586,12 +731,23 @@
 /* ---------- Модерация ---------- */
 
 .admin {
-  margin-bottom: 3.5rem;
+  margin-top: 3.5rem;
 }
 
 .admin h2 {
   margin-bottom: 1.25rem;
   font-size: 1.75rem;
+}
+
+.approve-all {
+  margin-top: 1.5rem;
+}
+
+.pending-author {
+  margin-top: 0.5rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
 }
 
 .admin-status {
@@ -651,13 +807,32 @@
     grid-template-columns: 1fr;
   }
 
-  .upload {
-    grid-template-columns: 1fr;
+  .upload,
+  .mine {
     padding: 1.5rem;
-    margin-bottom: 2.5rem;
   }
 
-  .upload .btn {
+  .upload-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .upload-pick .btn {
+    flex: 1;
+    padding-inline: 0.5rem; /* две кнопки помещаются рядом и на узком экране */
+    text-align: center;
+  }
+
+  .upload-list {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+  }
+
+  .upload-foot {
+    flex-wrap: wrap;
+  }
+
+  .upload-foot .btn {
     width: 100%;
   }
 
@@ -666,8 +841,12 @@
     gap: 8px;
   }
 
+  .gallery-block h2 {
+    margin-top: 2.5rem;
+  }
+
   .admin {
-    margin-bottom: 2.5rem;
+    margin-top: 2.5rem;
   }
 }
 

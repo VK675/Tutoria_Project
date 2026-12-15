@@ -1,7 +1,7 @@
 // Лайки и комментарии под фото. Весь текст от людей выводим через textContent,
 // а не innerHTML: тогда браузер покажет <script> как буквы и не запустит его.
-import { auth } from "./firebase.js";
-import { createAvatar, displayName, getProfile } from "./people.js";
+import { auth, db } from "./firebase.js";
+import { createAvatar, createResetButton, displayName, getProfile } from "./people.js";
 import {
   addDoc,
   collection,
@@ -10,11 +10,14 @@ import {
   getCountFromServer,
   getDoc,
   getDocs,
+  getDocsFromServer,
   limit,
   orderBy,
   query,
   serverTimestamp,
   setDoc,
+  updateDoc,
+  writeBatch,
 } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js";
 
 const COMMENTS_LIMIT = 50;
@@ -166,6 +169,9 @@ export function createComments(photoRef, viewer, showError) {
     if (userId === viewer.uid || viewer.role === "admin") {
       item.append(createDeleteButton(commentDoc.ref, item));
     }
+    if (viewer.role === "admin") {
+      item.append(createResetButton(userId));
+    }
     return item;
   }
 
@@ -279,15 +285,20 @@ export function createComments(photoRef, viewer, showError) {
   return { toggle, panel };
 }
 
-// ================= Удаление фото (админ) =================
+// ================= Удаление фото (админ или автор) =================
 
 // Firestore не удаляет вложенные коллекции вместе с документом. Без этого лайки
 // и комментарии остались бы в базе, а мы обещаем удалять данные полностью.
-// Фото удаляем последним: если что-то сорвётся, можно просто нажать ещё раз.
 export async function deletePhoto(photoRef) {
+  // Сначала снимаем с показа: фото сразу никому не видно, и новый комментарий
+  // не проскочит, пока мы чистим старые
+  await updateDoc(photoRef, { status: "removed" });
+
+  // Именно с сервера: без сети обычный getDocs молча вернул бы то, что помнит браузер,
+  // и остальные комментарии остались бы в базе навсегда
   const [likes, comments] = await Promise.all([
-    getDocs(collection(photoRef, "likes")),
-    getDocs(collection(photoRef, "comments")),
+    getDocsFromServer(collection(photoRef, "likes")),
+    getDocsFromServer(collection(photoRef, "comments")),
   ]);
 
   await Promise.all(
@@ -296,5 +307,10 @@ export async function deletePhoto(photoRef) {
     })
   );
 
-  await deleteDoc(photoRef);
+  // Карточку и полный кадр удаляем последними и вместе. Если что-то сорвётся раньше,
+  // можно нажать ещё раз, а забытое дочистит admin.js
+  const batch = writeBatch(db);
+  batch.delete(photoRef);
+  batch.delete(doc(db, "photoFull", photoRef.id));
+  await batch.commit();
 }

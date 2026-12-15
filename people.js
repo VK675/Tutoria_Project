@@ -1,7 +1,7 @@
 // Имена и аватары участников: их показывают карточки фото и комментарии.
 // Email здесь нет: другим людям на сайте он никогда не показывается.
 import { db } from "./firebase.js";
-import { doc, getDoc } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js";
+import { deleteDoc, doc, getDoc } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js";
 
 const DEFAULT_NAME = "Classmate";
 
@@ -17,6 +17,7 @@ export function getProfile(userId) {
       })
       .catch(function (error) {
         console.log(error.code, error.message);
+        profiles.delete(userId); // не вышло из-за сети — в следующий раз спросим снова
         return {};
       });
     profiles.set(userId, request);
@@ -47,4 +48,30 @@ export function createAvatar(profile) {
   letter.className = "avatar";
   letter.textContent = [...displayName(profile)][0].toUpperCase(); // [...] не разрежет эмодзи пополам
   return letter;
+}
+
+// Имя и аватар видны всем сразу, без одобрения. Поэтому у админа есть кнопка,
+// которая стирает чужой профиль: вместо него снова буква и «Classmate».
+export function createResetButton(userId) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "comment-delete";
+  button.textContent = "Reset profile";
+
+  button.addEventListener("click", async function () {
+    if (!confirm("Remove this person's name and profile photo from the site?")) return;
+    button.disabled = true;
+
+    try {
+      await deleteDoc(doc(db, "profiles", userId));
+      rememberProfile(userId, {});
+      button.textContent = "Profile removed";
+    } catch (error) {
+      button.disabled = false;
+      button.textContent = "Could not reset, try again";
+      console.log(error.code, error.message);
+    }
+  });
+
+  return button;
 }

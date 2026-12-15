@@ -1,23 +1,32 @@
 // Карточка фото: автор, снимок, лайки и комментарии.
 // Одна и та же карточка показывается в альбоме и на главной.
-import { createAvatar, displayName, getProfile } from "./people.js";
+import { openPhoto } from "./full.js";
+import { createAvatar, createResetButton, displayName, getProfile } from "./people.js";
 import { createComments, createLikeButton, deletePhoto } from "./social.js";
 
-// viewer: { uid, role }. onDeleted вызывается, когда админ удалил фото.
+// viewer: { uid, role }. onDeleted вызывается, когда фото удалили.
 export function createPost(photoDoc, viewer, onDeleted) {
-  const { image: photo, userId } = photoDoc.data();
+  // У старых фото превью нет, картинка лежит в поле image
+  const { thumb, image: oldImage, userId } = photoDoc.data();
+  const preview = thumb ?? oldImage;
 
   const author = document.createElement("div");
   author.className = "post-author";
-  showAuthor(author, userId);
+  showAuthor(author, userId, viewer);
 
   const image = document.createElement("img");
-  image.src = photo;
+  image.src = preview;
   image.alt = "Trip photo";
 
-  const figure = document.createElement("figure");
-  figure.className = "photo";
-  figure.append(image);
+  // В ленте фото обрезано до 4:3, а по нажатию открывается целиком
+  const frame = document.createElement("button");
+  frame.type = "button";
+  frame.className = "photo photo-open";
+  frame.setAttribute("aria-label", "Open the photo in full size");
+  frame.append(image);
+  frame.addEventListener("click", function () {
+    openPhoto(photoDoc, preview);
+  });
 
   const errorLine = document.createElement("p");
   errorLine.className = "form-error";
@@ -36,21 +45,23 @@ export function createPost(photoDoc, viewer, onDeleted) {
   const post = document.createElement("article");
   post.className = "post";
 
-  if (viewer.role === "admin") {
+  // Своё фото может удалить и сам автор
+  if (viewer.role === "admin" || viewer.uid === userId) {
     actions.append(createDeleteButton(photoDoc.ref, post, showError, onDeleted));
   }
 
-  post.append(author, figure, actions, errorLine, comments.panel);
+  post.append(author, frame, actions, errorLine, comments.panel);
   return post;
 }
 
-async function showAuthor(author, userId) {
+async function showAuthor(author, userId, viewer) {
   const profile = await getProfile(userId);
 
   const name = document.createElement("strong");
   name.textContent = displayName(profile);
 
   author.append(createAvatar(profile), name);
+  if (viewer.role === "admin") author.append(createResetButton(userId));
 }
 
 function createDeleteButton(photoRef, post, showError, onDeleted) {
@@ -69,7 +80,7 @@ function createDeleteButton(photoRef, post, showError, onDeleted) {
     try {
       await deletePhoto(photoRef);
       post.remove();
-      onDeleted();
+      onDeleted?.(); // на главной ничего обновлять не нужно
     } catch (error) {
       button.disabled = false;
       showError("Could not delete the photo, please try again");

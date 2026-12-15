@@ -15,21 +15,48 @@ service cloud.firestore {
         && request.auth.token.firebase.sign_in_provider == "password";
     }
 
-    function isApproved(photoId) {
-      return get(/databases/$(database)/documents/photos/$(photoId)).data.status == "approved";
+    function isSignedInAs(userId) {
+      return request.auth != null && request.auth.uid == userId;
     }
 
-    // Только встроенный JPEG: ссылка на чужой сервер сюда не пройдёт
+    function photoPath(photoId) {
+      return /databases/$(database)/documents/photos/$(photoId);
+    }
+
+    function fullPath(photoId) {
+      return /databases/$(database)/documents/photoFull/$(photoId);
+    }
+
+    function quotaPath() {
+      return /databases/$(database)/documents/quota/$(request.auth.uid);
+    }
+
+    // Сколько фото человек загрузил до этого запроса
+    function uploadedBefore() {
+      return exists(quotaPath()) ? get(quotaPath()).data.count : 0;
+    }
+
+    function isApproved(photoId) {
+      return get(photoPath(photoId)).data.status == "approved";
+    }
+
+    function isPhotoAuthor(photoId) {
+      return isSignedInAs(get(photoPath(photoId)).data.userId);
+    }
+
+    // Только встроенный JPEG: ссылка на чужой сервер сюда не пройдёт.
+    // "/9j/" — это первые байты любого JPEG (FF D8 FF) в base64. Без них сюда
+    // проходил PNG или SVG, у которого просто написано, что он JPEG.
     function isJpeg(value, maxSize) {
       return value is string
         && value.size() <= maxSize
-        && value[0:23] == "data:image/jpeg;base64,";
+        && value[0:27] == "data:image/jpeg;base64,/9j/";
     }
 
     // Читать можно только свою запись. Правил на запись нет:
     // стать админом можно только через консоль Firebase.
     match /admins/{userId} {
-      allow read: if request.auth != null && request.auth.uid == userId;
+      allow read: if isSignedInAs(userId);
     }
 
     // Имя и аватар видны всем рядом с комментариями, но только по одному (get).
@@ -45,29 +72,72 @@ service cloud.firestore {
         && request.resource.data.name.size() <= 30
         && (!("avatar" in request.resource.data) || isJpeg(request.resource.data.avatar, 60000));
 
-      allow delete: if request.auth != null
-        && (request.auth.uid == userId || isAdmin());
+      allow delete: if isSignedInAs(userId) || isAdmin();
     }
 
+    // Сколько фото загрузил человек. Не больше 40: иначе один аккаунт
+    // занял бы всё бесплатное хранилище (1 ГБ на весь альбом).
+    match /quota/{userId} {
+      allow get: if isSignedInAs(userId) || isAdmin();
+
+      // Счётчик растёт только на 1 за раз. В lastPhoto лежит номер нового фото: без него
+      // за одну единицу прошло бы сколько угодно фото одним запросом (см. photos ниже).
+      allow create, update: if isMember()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(["count", "lastPhoto"])
+        && request.resource.data.count == uploadedBefore() + 1
+        && request.resource.data.count <= 40
+        && existsAfter(photoPath(request.resource.data.lastPhoto));
+
+      // Админ может удалить счётчик, чтобы человек начал с нуля
+      allow delete: if isAdmin();
+    }
+
+    // Карточка фото: автор, статус, дата и превью (thumb).
+    // pending — ждёт админа, approved — видно всем, removed — снято и удаляется.
     match /photos/{photoId} {
       // Одобренные фото видны всем, даже без входа
-      allow read: if resource.data.status == "approved"
-        || (request.auth != null
-            && (resource.data.userId == request.auth.uid || isAdmin()));
+      allow get: if resource.data.status == "approved"
+        || isSignedInAs(resource.data.userId)
+        || isAdmin();
 
+      // Лимит не даёт выкачать весь альбом одним запросом и сжечь месячный трафик
+      allow list: if (resource.data.status == "approved" && request.query.limit <= 12)
+        || (isSignedInAs(resource.data.userId) && request.query.limit <= 40)
+        || isAdmin();
+
+      // Карточка, полный кадр и счётчик записываются только вместе, одним запросом
       allow create: if isMember()
-        && request.resource.data.keys().hasOnly(["image", "userId", "status", "createdAt"])
+        && request.resource.data.keys().hasOnly(["userId", "status", "createdAt"])
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.status == "pending"
         && request.resource.data.createdAt == request.time
-        && isJpeg(request.resource.data.image, 1000000);
+        && existsAfter(fullPath(photoId))
+        && getAfter(quotaPath()).data.lastPhoto == photoId
+        && getAfter(quotaPath()).data.count == uploadedBefore() + 1;
 
-      // Админ может только поменять статус на approved, остальные поля — нет
+      // Одобрить может только админ. Превью делает его браузер из кадра, который он
+      // видел, поэтому под одобренным превью не спрятать другую картинку.
+      // image — поле старых фото: при одобрении кадр переезжает в photoFull.
+      // Только из pending: снятое фото вернуть нельзя, автор передумал его показывать.
       allow update: if isAdmin()
+        && resource.data.status == "pending"
         && request.resource.data.status == "approved"
+        && request.resource.data.keys().hasOnly(["userId", "status", "createdAt", "thumb"])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "thumb", "image"])
+        && isJpeg(request.resource.data.thumb, 120000)
+        && existsAfter(fullPath(photoId));
+
+      // Снять фото с показа может и админ, и автор
+      allow update: if (isAdmin() || isSignedInAs(resource.data.userId))
+        && request.resource.data.status == "removed"
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status"]);
 
-      allow delete: if isAdmin();
+      // Удалить можно только уже снятое фото: к нему не добавить новый комментарий,
+      // который остался бы в базе. И только вместе с полным кадром.
+      allow delete: if resource.data.status == "removed"
+        && (isSignedInAs(resource.data.userId) || isAdmin())
+        && !existsAfter(fullPath(photoId));
 
       // Лайк — это документ с UID в качестве имени, поэтому второй раз
       // тот же человек лайкнуть не может. Гости видят лайки, но не ставят.
@@ -80,8 +150,8 @@ service cloud.firestore {
           && request.resource.data.createdAt == request.time
           && isApproved(photoId);
 
-        allow delete: if request.auth != null
-          && (request.auth.uid == userId || isAdmin());
+        // Автор фото удаляет лайки вместе со своим фото
+        allow delete: if isSignedInAs(userId) || isAdmin() || isPhotoAuthor(photoId);
       }
 
       // Читать комментарии могут все, писать только участники
@@ -97,10 +167,34 @@ service cloud.firestore {
           && request.resource.data.text.size() <= 500
           && isApproved(photoId);
 
-        // Редактировать нельзя, только удалить: своё или, для админа, любое
-        allow delete: if request.auth != null
-          && (resource.data.userId == request.auth.uid || isAdmin());
+        // Редактировать нельзя, только удалить: своё, под своим фото или, для админа, любое
+        allow delete: if isSignedInAs(resource.data.userId) || isAdmin() || isPhotoAuthor(photoId);
       }
+    }
+
+    // Полный кадр лежит отдельно от карточки: лента качает маленькие превью,
+    // а большой кадр — только когда на фото нажали.
+    match /photoFull/{photoId} {
+      allow get: if isApproved(photoId) || isPhotoAuthor(photoId) || isAdmin();
+
+      // Участник кладёт кадр только вместе с новой карточкой. Подменить его потом,
+      // когда админ уже одобрил фото, нельзя.
+      allow create: if isMember()
+        && request.resource.data.keys().hasOnly(["image"])
+        && isJpeg(request.resource.data.image, 1000000)
+        && !exists(photoPath(photoId))
+        && getAfter(photoPath(photoId)).data.userId == request.auth.uid;
+
+      // При одобрении браузер админа сохраняет кадр заново. Так из него точно
+      // пропадают EXIF и GPS, даже если фото загрузили в обход сайта.
+      // После одобрения кадр не меняет уже никто.
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(["image"])
+        && isJpeg(request.resource.data.image, 1000000)
+        && get(photoPath(photoId)).data.status == "pending";
+
+      allow delete: if (isAdmin() || isPhotoAuthor(photoId))
+        && !existsAfter(photoPath(photoId));
     }
   }
 }
